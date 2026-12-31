@@ -1,29 +1,27 @@
-// 自動生成（build-v5.mjs）。元は demo/second-test-v2/engine.mjs。物語データは進行担当が復号して渡す。
+// 自動生成（build-v5.mjs）。元は demo/second-test-v2-ui/engine.mjs。物語データは進行担当が復号して渡す。
 export function makeEngine(catalog){
-const {pairs, source} = catalog; const publicEvidence = catalog.evidence; const fragments = catalog.fragments || {}; const reveal = catalog.reveal;
+const {pairs, source} = catalog; const publicEvidence = catalog.evidence; const {reveal, twist, suspicions, fixedDeal} = catalog; const fragments = catalog.fragments || {}, gists = catalog.gists || {}, evidenceGists = catalog.evidenceGists || {}, evidenceEdits = catalog.evidenceEdits || {};
 const randomBytes = n => { const b = crypto.getRandomValues(new Uint8Array(n)); return {toString: f => f === 'hex' ? [...b].map(v => v.toString(16).padStart(2, '0')).join('') : btoa(String.fromCharCode(...b)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}; };
 function randomInt(max) { const limit = Math.floor(4294967296 / max) * max; let n; do { n = crypto.getRandomValues(new Uint32Array(1))[0]; } while (n >= limit); return n % max; }
 const Buffer = {from() { throw new GameError('オンライン版では写真の登録はできません。'); }};
 
-// 交換式（2026-10-26）：自分のAは最初から手元、他人の手札にある自分のBを集める。
 const VERSION = '20261026-v2-' + source.sha256.slice(0, 8);
-// プレイ時間は40分固定。交換も議論もこの中で自由に行い、時間が来たら返却して投票へ移る。
-const EXCHANGE_MS = 40 * 60 * 1000;
-// 投票は5分。時間が来たら自動で締め切る（進行担当が先に締め切ることもできる）。
+const EXCHANGE_MS = 15 * 60 * 1000;
+const DISCUSS_MS = 25 * 60 * 1000;
+const min = ms => ms / 60000;
+const AFTER = ['discuss', 'vote', 'finished'];
 const VOTE_MS = 5 * 60 * 1000;
+const TWIST = {wait: 2000, before: 3000, change: 11000, after: 3000};
 class GameError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 const fail = (s, status) => { throw new GameError(s, status); };
 const token = () => randomBytes(24).toString('base64url');
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-// 2026-11-19 テストプレイ後の変更：交換（申し込み）と6種の効果カードをやめ、「渡す」だけにした。
-// 効果カードは「記憶の閲覧」1種類を1人2枚。交換の時間（40分）が終わったあとに、番号を選んで他の人の記憶を読める。
 const VIEW_PER_PLAYER = 2;
 const EFFECTS = {
  view: {name: '記憶の閲覧', count: 5 * VIEW_PER_PLAYER, text: '交換の時間が終わったあとに使える。番号を1つ選ぶと、その記憶の全文を読める。読めるのは使った人だけ。'},
 };
 
-// units：記憶32組。A・Bをつなげた文章が復元後の本文（Word 5〜9章の本文と同じ）。
 const units = pairs.map(p => ({key: p.no, owner: p.owner, title: p.title, place: p.place, text: p.a + p.b, a: p.a, b: p.b}));
 const cards = new Map();
 for (const u of units) {
@@ -33,17 +31,15 @@ for (const u of units) {
 let e = 0;
 for (const [type, def] of Object.entries(EFFECTS)) for (let i = 0; i < def.count; i++) { const id = 'E' + (++e); cards.set(id, {id, kind: 'effect', effect: type, title: def.name, text: def.text}); }
 cards.set('J', {id: 'J', kind: 'joker', title: '未読取の記録', text: 'この記録は、現在の状態では読み取れない。'});
-// ランダムに配るのはB32枚＋読取不能データ1枚の33枚（3人が7枚、2人が6枚）。閲覧カードはランダムには配らず、交換の時間が終わったときに各PCに2枚ずつ渡す。
 const dealtIds = [...cards.values()].filter(c => c.kind === 'b' || c.kind === 'joker').map(c => c.id);
 const viewCardsFor = seat => Array.from({length: VIEW_PER_PLAYER}, (_, i) => 'E' + ((seat - 1) * VIEW_PER_PLAYER + i + 1));
 
-const evidence = publicEvidence;
+const evidence = publicEvidence.map(x => ({...x, gist: evidenceGists[x.id] || '', text: (evidenceEdits[x.id] || []).reduce((t, [a, b]) => { if (!t.includes(a)) throw new Error('事件資料の文が変わっています：' + x.id); return t.replace(a, b); }, x.text)}));
+const pointOf = key => suspicions.find(x => x.key === key)?.point || '';
+const noteFor = (room, p) => { const x = suspicions.find(x => x.holder === p.seat); return room.players[x.seat - 1].restored.includes(x.key) ? {seat: x.seat, key: x.key, line: x.line} : null; };
 const arrivals = catalog.arrivals;
-// 最初のハンドアウトの背景（Word 2章「最初のハンドアウト」のPC別の背景）
 const backgrounds = catalog.backgrounds;
 
-// 時系列に最初から入れておく、すでに分かっている情報（2026-11-19）。誰も直せない・消せない。
-// 18:30（低い音）と18:33（四人死亡）は、第二テストWord「真実と改変記憶の対応表」の仮の時刻（企業の筋書き）。要確認。
 const knownTimeline = () => [
  {time: arrivals[1], text: 'PC1が工場に到着'},
  {time: arrivals[4], text: 'PC4とPC5が工場に到着'},
@@ -56,8 +52,7 @@ const knownTimeline = () => [
 ].map((x, i) => ({id: 'known' + (i + 1), ...x, by: '記録', at: i, fixed: true}));
 
 function createRoom() {
- const room = {id: randomBytes(4).toString('hex').toUpperCase(), hostToken: token(), phase: 'lobby', rev: 1, offers: [], announcements: [], returnLog: [], photos: Array.from({length: 6}, (_, i) => ({id: String(i + 1), title: `写真 ${String(i + 1).padStart(2, '0')}`, caption: '', image: null})), players: [], created: Date.now(), started: null, deadline: null, timeline: knownTimeline(), revealStep: 0};
- // self：40分の間に自分で集めて復元した記憶（番号と時刻）。断片の表示と「情報を早く集めたか」の評価に使う。
+ const room = {id: randomBytes(4).toString('hex').toUpperCase(), hostToken: token(), phase: 'lobby', rev: 1, offers: [], announcements: [], returnLog: [], photos: Array.from({length: 6}, (_, i) => ({id: String(i + 1), title: `写真 ${String(i + 1).padStart(2, '0')}`, caption: '', image: null})), players: [], created: Date.now(), started: null, deadline: null, timeline: knownTimeline(), revealStep: 0, twist: null};
  for (let seat = 1; seat <= 5; seat++) room.players.push({seat, token: token(), hand: [], protected: [], restored: [], self: [], shared: [], viewed: [], notices: [], tutorial: false, joined: false, vote: null});
  return room;
 }
@@ -65,32 +60,8 @@ function identify(room, key) { if (key === room.hostToken) return {host: true}; 
 function notice(p, text) { p.notices.unshift({id: token().slice(0, 9), text, at: Date.now()}); p.notices = p.notices.slice(0, 30); }
 function announce(room, text) { room.announcements.unshift({id: token().slice(0, 9), text, at: Date.now()}); room.announcements = room.announcements.slice(0, 20); }
 
-// 配る：自分のBは自分に配らない。3人が7枚、2人が6枚（B32＋読取不能データ1）。1人の手札に3人分以上のBが混ざる。
-function deal(rand = randomInt) {
- for (let attempt = 0; attempt < 500; attempt++) {
-  const hands = [[], [], [], [], []];
-  const bs = shuffle(dealtIds.filter(id => cards.get(id).kind === 'b'));
-  const rest = shuffle(dealtIds.filter(id => cards.get(id).kind !== 'b'));
-  for (const id of bs) {
-   const owner = cards.get(id).owner;
-   const options = [0, 1, 2, 3, 4].filter(i => i + 1 !== owner);
-   const min = Math.min(...options.map(i => hands[i].length));
-   const pick = options.filter(i => hands[i].length === min);
-   hands[pick[rand(pick.length)]].push(id);
-  }
-  for (const id of rest) {
-   const min = Math.min(...hands.map(h => h.length));
-   const pick = [0, 1, 2, 3, 4].filter(i => hands[i].length === min);
-   hands[pick[rand(pick.length)]].push(id);
-  }
-  const mixed = hands.every(h => new Set(h.filter(id => cards.get(id).kind === 'b').map(id => cards.get(id).owner)).size >= 3);
-  const sizes = hands.map(h => h.length).sort().join();
-  if (mixed && sizes === '6,6,7,7,7') return hands;
- }
- throw new Error('配り方が見つかりません。');
-}
+function deal() { return fixedDeal.map(h => shuffle([...h])); }
 
-// 自分のBが手元に来たら、その場で復元する。
 function autoRestore(room, now) {
  for (const p of room.players) {
   for (const id of [...p.hand]) {
@@ -103,8 +74,7 @@ function autoRestore(room, now) {
  }
 }
 
-// プレイ時間（40分）が終わったら、手元に残ったBを持ち主へ返す。最後に誰が持っていたかを記録し、そのまま投票へ移る。
-function forceReturn(room, now, early = false) {
+function forceReturn(room, now) {
  room.returnLog = [];
  for (const p of room.players) {
   for (const id of [...p.hand]) {
@@ -116,17 +86,15 @@ function forceReturn(room, now, early = false) {
    room.returnLog.push({id, holder: p.seat});
   }
   p.protected = [];
-  // 交換の時間が終わったら、記憶の閲覧カードを1人2枚配る（2026-11-19）。
   for (const id of viewCardsFor(p.seat)) if (!p.hand.includes(id)) p.hand.push(id);
   notice(p, '記憶の閲覧カードが2枚配られました。番号を選ぶと、ほかの人の記憶を読めます。');
  }
  room.returnLog.sort((a, b) => a.id.localeCompare(b.id));
  room.offers = [];
- room.phase = 'vote'; room.deadline = now + VOTE_MS;
- announce(room, `${early ? 'プレイを終了しました' : '交換の時間を終えました'}。手元に残った記憶は、すべて持ち主へ返されました。投票の時間です。`);
+ room.phase = 'discuss'; room.deadline = now + DISCUSS_MS; room.timeUp = false;
+ announce(room, `記憶の交換を終えました。全員の記憶がそろい、事件資料と現場が開きました。推理の時間は${min(DISCUSS_MS)}分です。`);
 }
 
-// 全員で共有する時系列。誰でも追加・修正・削除でき、書いた人のPC番号が残る。
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 function timelineAct(room, who, a, now) {
  if (room.phase === 'finished') fail('終了後は時系列を変更できません。');
@@ -149,12 +117,9 @@ function timelineAct(room, who, a, now) {
  else if (a.type === 'timelineRemove') room.timeline = room.timeline.filter(x => x !== item);
  else fail('操作を確認できません。');
 }
-// 断片は、自分で復元してから2分の間だけ本人の画面データに載せる（画面では一瞬だけ表示し、あとから読み返せない）。
 const FLASH_MS = 2 * 60 * 1000;
 const flashFor = (p, now) => p.self.filter(s => now - s.at < FLASH_MS && fragments[s.key]).map(s => ({key: s.key, at: s.at, text: fragments[s.key].text, truth: Boolean(fragments[s.key].truth)}));
 
-// 結果発表：進行担当が1段ずつ開く。票数と評価はここで集計する。
-// 「情報を早く集めた」：40分の間に自分で復元した割合が最も高いモデル。同じ割合なら、最後の復元が早かった方（仮の基準）。
 function revealView(room) {
  if (!room.revealStep) return null;
  const votes = tally(room), t = reveal.traitor;
@@ -165,30 +130,38 @@ function revealView(room) {
  return {step: room.revealStep, total: reveal.steps.length, steps: reveal.steps.slice(0, room.revealStep), votes, traitor: t,
   evaluation: room.revealStep >= reveal.steps.length ? {identifiers: room.players.filter(p => p.vote === t).map(p => p.seat), traitorVotes, identified: traitorVotes >= reveal.identifiedVotes, identifiedVotes: reveal.identifiedVotes, fastest, gather: gather.map(({last, rate, ...g}) => g)} : null};
 }
+function twistView(room, now) {
+ const t = room.twist; if (!t || now >= t.endAt) return null;
+ return {startAt: t.startAt, changeAt: t.changeAt, backAt: t.backAt, endAt: t.endAt, evidence: twist.evidence, from: twist.from, to: twist.to};
+}
 const sortedTimeline = room => [...room.timeline].sort((a, b) => (a.time ? 0 : 1) - (b.time ? 0 : 1) || a.time.localeCompare(b.time) || a.at - b.at);
 function tick(room, now = Date.now()) {
- // 2026-11-19：40分たっても自動では投票に移らない（念のため）。お知らせを1回だけ出し、進行担当の「交換を終えて投票へ」で移る。
- if (room.phase === 'play' && room.deadline && now >= room.deadline && !room.timeUp) { room.timeUp = true; announce(room, '40分が経ちました。進行担当の合図で、残りの記憶を持ち主へ返し、投票に移ります。'); room.rev++; }
+ if (['play', 'discuss'].includes(room.phase) && room.deadline && now >= room.deadline && !room.timeUp) {
+  room.timeUp = true;
+  announce(room, room.phase === 'play' ? `${min(EXCHANGE_MS)}分が経ちました。進行担当の合図で、残りの記憶を持ち主へ返し、推理に移ります。` : `${min(DISCUSS_MS)}分が経ちました。進行担当の合図で、投票に移ります。`);
+  room.rev++;
+ }
+ if (room.twist && !room.twist.done && now >= room.twist.endAt) { room.twist.done = true; room.rev++; }
  if (room.phase === 'vote' && room.deadline && now >= room.deadline) { room.phase = 'finished'; announce(room, '投票の時間が終わりました。投票を締め切りました。'); room.rev++; }
 }
 
 function viewCard(id, p) {
  const c = cards.get(id);
- return {id: c.id, kind: c.kind, title: c.title || '', text: c.text, effect: c.effect || null, protected: p.protected.includes(id), owned: c.kind === 'b' && c.owner === p.seat};
+ return {id: c.id, kind: c.kind, title: c.title || '', text: c.text, effect: c.effect || null, protected: p.protected.includes(id), owned: c.kind === 'b' && c.owner === p.seat, point: c.kind === 'b' ? pointOf(c.key) : ''};
 }
 function snapshot(room, who, now = Date.now()) {
  tick(room, now);
- const common = {id: room.id, phase: room.phase, rev: room.rev, started: room.started, deadline: room.deadline, now, evidence, timeline: sortedTimeline(room), announcements: room.announcements, returnLog: [] /* 2026-11-19：返却の記録（最後に誰が持っていたか）は画面に出さない。部屋の中には残す */, photos: room.photos.map(({image, ...p}) => ({...p, ready: Boolean(image)})), players: room.players.map(p => ({seat: p.seat, joined: p.joined})), version: VERSION, effects: EFFECTS, reveal: revealView(room), revealTotal: reveal.steps.length};
- if (who.host) return {...common, host: true, invites: room.players.map(p => ({seat: p.seat, token: p.token})), progress: room.players.map(p => ({seat: p.seat, tutorial: p.tutorial, hand: p.hand.length, restored: p.restored.length, needed: units.filter(u => u.owner === p.seat).length, vote: p.vote})), pairCount: units.length, cardCount: dealtIds.length, photoCandidates: Array(6).fill('追加の現場画像'), results: room.phase === 'finished' ? tally(room) : null};
+ const common = {id: room.id, phase: room.phase, rev: room.rev, started: room.started, deadline: room.deadline, now, evidence: who.host || AFTER.includes(room.phase) ? evidence : [], timeline: sortedTimeline(room), announcements: room.announcements, returnLog: [], suspects: who.host ? suspicions.map(({seat, holder, key, line}) => ({seat, holder, key, line})) : [], photos: room.photos.map(({image, ...p}) => ({...p, ready: Boolean(image)})), players: room.players.map(p => ({seat: p.seat, joined: p.joined})), version: VERSION, effects: EFFECTS, reveal: revealView(room), revealTotal: reveal.steps.length};
+ if (who.host) return {...common, host: true, twistState: !room.twist ? 'none' : now < room.twist.endAt ? 'running' : 'done', invites: room.players.map(p => ({seat: p.seat, token: p.token})), progress: room.players.map(p => ({seat: p.seat, tutorial: p.tutorial, hand: p.hand.length, restored: p.restored.length, needed: units.filter(u => u.owner === p.seat).length, vote: p.vote})), pairCount: units.length, cardCount: dealtIds.length, photoCandidates: Array(6).fill('追加の現場画像'), results: room.phase === 'finished' ? tally(room) : null};
  const p = who.player;
  const mine = units.filter(u => u.owner === p.seat);
- return {...common, host: false,
-  me: {seat: p.seat, tutorial: p.tutorial, arrival: arrivals[p.seat], background: backgrounds[p.seat], vote: p.vote, notices: p.notices,
+ return {...common, host: false, twist: twistView(room, now),
+  me: {seat: p.seat, tutorial: p.tutorial, arrival: arrivals[p.seat], handout: backgrounds[p.seat], vote: p.vote, notices: p.notices,
    hand: p.hand.map(id => viewCard(id, p)),
    memories: mine.map(u => ({key: u.key, title: u.title, place: u.place, a: u.a, done: p.restored.includes(u.key)})),
-   restored: mine.filter(u => p.restored.includes(u.key)).map(u => ({key: u.key, title: u.title, text: u.text})),
-   shared: p.shared, viewed: p.viewed, flash: flashFor(p, now),
-   // 閲覧カードで選べる番号（自分の記憶以外の全部）。番号だけで、持ち主は出さない。
+   restored: mine.filter(u => p.restored.includes(u.key)).map(u => ({key: u.key, title: u.title, text: u.text, gist: gists[u.key] || '', reason: AFTER.includes(room.phase) ? suspicions.find(x => x.key === u.key)?.reason || '' : ''})),
+   note: noteFor(room, p),
+   shared: p.shared.map(x => ({...x, gist: gists[x.key] || ''})), viewed: p.viewed.map(x => ({...x, gist: gists[x.key] || ''})), flash: flashFor(p, now),
    viewable: units.filter(u => u.owner !== p.seat).map(u => u.key).sort((a, b) => Number(a) - Number(b))},
   offers: room.offers.filter(o => o.from === p.seat || o.to === p.seat).map(o => ({id: o.id, from: o.from, to: o.to, cardId: o.cardId, request: o.request})),
   results: room.phase === 'finished' ? tally(room) : null};
@@ -198,7 +171,7 @@ const tally = room => Array.from({length: 5}, (_, i) => ({seat: i + 1, votes: ro
 function act(room, who, a, now = Date.now()) {
  tick(room, now);
  if (!a || typeof a.type !== 'string') fail('操作が指定されていません。');
- if (!who.host && ['begin', 'endExchange', 'votePhase', 'finish', 'reveal', 'photo', 'removePhoto'].includes(a.type)) fail('進行担当のみ操作できます。', 403);
+ if (!who.host && ['begin', 'endExchange', 'votePhase', 'finish', 'reveal', 'twist', 'photo', 'removePhoto'].includes(a.type)) fail('進行担当のみ操作できます。', 403);
  const p = who.player;
  if (a.type.startsWith('timeline')) { timelineAct(room, who, a, now); room.rev++; return; }
  if (a.type === 'tutorial' && !who.host) { p.tutorial = true; p.joined = true; room.rev++; return; }
@@ -208,12 +181,17 @@ function act(room, who, a, now = Date.now()) {
    if (room.phase !== 'lobby') fail('すでに開始しています。');
    const hands = deal();
    room.players.forEach((pl, i) => { pl.hand = hands[i]; pl.protected = []; pl.restored = []; pl.self = []; pl.shared = []; pl.viewed = []; pl.vote = null; pl.notices = []; });
-   room.phase = 'play'; room.started = now; room.deadline = now + EXCHANGE_MS; room.offers = []; room.announcements = []; room.returnLog = []; room.revealStep = 0; room.timeUp = false;
-   announce(room, 'プレイを始めます。時間は40分です。交換も話し合いも、この時間の中で自由に行ってください。');
-  } else if (a.type === 'endExchange') { if (room.phase !== 'play') fail('プレイ中のみ操作できます。'); forceReturn(room, now, now < room.deadline);
-  } else if (a.type === 'votePhase') { if (room.phase !== 'discuss') fail('返却のあと、照合と議論から投票へ進めてください。'); room.phase = 'vote'; room.deadline = now + VOTE_MS; announce(room, '投票の時間です。');
+   room.phase = 'play'; room.started = now; room.deadline = now + EXCHANGE_MS; room.offers = []; room.announcements = []; room.returnLog = []; room.revealStep = 0; room.twist = null; room.timeUp = false;
+   announce(room, `記憶の交換を始めます。時間は${min(EXCHANGE_MS)}分です。番号を伝えあって、必要な人に渡してください。`);
+  } else if (a.type === 'endExchange') { if (room.phase !== 'play') fail('記憶の交換の時間だけ操作できます。'); forceReturn(room, now);
+  } else if (a.type === 'votePhase') { if (room.phase !== 'discuss') fail('推理の時間から投票へ進めてください。'); room.phase = 'vote'; room.deadline = now + VOTE_MS; announce(room, `投票の時間です。${min(VOTE_MS)}分以内に選んでください。`);
   } else if (a.type === 'finish') { if (room.phase !== 'vote') fail('投票中に終了できます。'); room.phase = 'finished'; announce(room, '投票を締め切りました。');
   } else if (a.type === 'reveal') { if (room.phase !== 'finished') fail('投票を締め切ってから発表できます。'); if (room.revealStep >= reveal.steps.length) fail('発表はすべて表示しました。'); room.revealStep++;
+  } else if (a.type === 'twist') {
+   if (room.phase !== 'finished' || room.revealStep < reveal.steps.length) fail('結果発表をすべて終えてから使えます。');
+   if (room.twist) fail('記録の乱れは、もう起こしました（1回だけです）。');
+   const startAt = now + TWIST.wait, changeAt = startAt + TWIST.before, backAt = changeAt + TWIST.change;
+   room.twist = {startAt, changeAt, backAt, endAt: backAt + TWIST.after, done: false};
   } else if (a.type === 'photo') {
    const ph = room.photos.find(p => p.id === String(a.id)); if (!ph) fail('写真枠がありません。');
    if (typeof a.image !== 'string' || a.image.length > 2200000) fail('写真は約1.5MB以下にしてください。');
@@ -234,7 +212,6 @@ function act(room, who, a, now = Date.now()) {
   for (const t of ts) { if (!t.shared.some(s => s.key === u.key && s.from === p.seat)) t.shared.push({key: u.key, from: p.seat, title: u.title, text: u.text}); notice(t, `PC${p.seat}から記憶が共有されました。`); }
   room.rev++; return;
  }
- // 記憶の閲覧カード：交換の時間（40分）が終わったあと（投票中・締め切り後）に使う。
  if (a.type === 'effect') { useView(room, p, a); room.rev++; return; }
  if (room.phase !== 'play') fail('カードを渡せるのは、交換の時間中だけです。');
  const has = (pl, id) => pl.hand.includes(String(id));
@@ -251,17 +228,17 @@ function act(room, who, a, now = Date.now()) {
 function target(room, p, to) { const t = room.players.find(x => x.seat === Number(to)); if (!t || t === p) fail('相手を選んでください。'); return t; }
 
 function useView(room, p, a) {
- if (!['vote', 'finished'].includes(room.phase)) fail('記憶の閲覧は、交換の時間が終わってから使えます。');
+ if (!AFTER.includes(room.phase)) fail('記憶の閲覧は、交換の時間が終わってから使えます。');
  const id = String(a.cardId); if (!p.hand.includes(id)) fail('その効果カードは手元にありません。');
  const c = cards.get(id); if (c.kind !== 'effect' || c.effect !== 'view') fail('記憶の閲覧カードを選んでください。');
  const key = String(a.number || '').trim().replace(/^#/, '').replace(/-?[AB]$/i, '');
  const u = units.find(u => u.key === key); if (!u) fail('その番号の記憶はありません。番号だけを選んでください（例：24）。');
- if (u.owner === p.seat) fail('自分の記憶は「復元」タブで読めます。ほかの番号を選んでください。');
- if (p.viewed.some(v => v.key === u.key)) fail(`#${u.key} はもう読んでいます。「復元」タブで読み返せます。`);
+ if (u.owner === p.seat) fail('自分の記憶は「ハンドアウト」タブで読めます。ほかの番号を選んでください。');
+ if (p.viewed.some(v => v.key === u.key)) fail(`#${u.key} はもう読んでいます。「ハンドアウト」タブで読み返せます。`);
  p.hand = p.hand.filter(x => x !== id);
  p.viewed.push({key: u.key, title: u.title, text: u.text});
- notice(p, `記憶の閲覧：#${u.key} を読みました。「復元」タブで読み返せます。`);
+ notice(p, `記憶の閲覧：#${u.key} を読みました。「ハンドアウト」タブで読み返せます。`);
 }
 
-return {VERSION, EXCHANGE_MS, VOTE_MS, GameError, EFFECTS, units, cards, dealtIds, createRoom, identify, deal, tick, snapshot, act};
+return {VERSION, EXCHANGE_MS, DISCUSS_MS, VOTE_MS, TWIST, GameError, EFFECTS, units, cards, dealtIds, createRoom, identify, deal, tick, snapshot, act};
 }

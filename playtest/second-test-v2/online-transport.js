@@ -37,7 +37,7 @@ function startProcessor(id){
   finally{p.busy=false;if(hasWork(p.data,serverNow()))setTimeout(process,750);}
  }
  p.off=onValue(rootRef,s=>{p.data=s.val();process();},e=>{p.data=null;processorError=e.code||'権限を確認してください';emit();});
- // 40分・5分の締め切りは、進行担当の画面が時刻を見て処理する。
+ // 時間のお知らせと投票の締め切りは、進行担当の画面が時刻を見て処理する。
  p.clock=setInterval(process,1000);
  const beat=()=>set(ref(db,base+'/presence'),{at:serverTimestamp()}).catch(()=>{});
  beat();p.timer=setInterval(beat,15000);
@@ -75,10 +75,10 @@ async function connectInternal(id,key){
 }
 const arr=v=>Array.isArray(v)?v.filter(x=>x!=null):Object.values(v||{});
 function normalizeView(v){
- for(const k of ['players','photos','evidence','announcements','returnLog','timeline','offers'])v[k]=arr(v[k]);
- v.started??=null;v.deadline??=null;v.results=v.results?arr(v.results):null;
+ for(const k of ['players','photos','evidence','announcements','returnLog','timeline','offers','suspects'])v[k]=arr(v[k]);
+ v.twist??=null;v.started??=null;v.deadline??=null;v.results=v.results?arr(v.results):null;
  if(v.host){v.invites=arr(v.invites);v.progress=arr(v.progress);v.photoCandidates=arr(v.photoCandidates);}
- else{for(const k of ['hand','memories','restored','shared','viewed','viewable','notices','flash'])v.me[k]=arr(v.me[k]);v.me.vote??=null;v.art||={};for(const c of v.me.hand){c.effect??=null;c.title??='';}}
+ else{for(const k of ['hand','memories','restored','shared','viewed','viewable','notices','flash','handout'])v.me[k]=arr(v.me[k]);v.me.note??=null;v.me.vote??=null;v.art||={};for(const c of v.me.hand){c.effect??=null;c.title??='';}}
  // 結果発表（空の配列・nullはFirebaseに残らないので戻す）
  v.reveal??=null;
  if(v.reveal){const R=v.reveal;R.votes=arr(R.votes);R.steps=arr(R.steps).map(s=>({...s,lines:arr(s.lines),points:s.points?arr(s.points).map(p=>({...p,refs:arr(p.refs),key:Boolean(p.key)})):undefined}));R.evaluation??=null;if(R.evaluation){const E=R.evaluation;E.identifiers=arr(E.identifiers);E.fastest=arr(E.fastest);E.gather=arr(E.gather).map(g=>({...g,vote:g.vote??null}));}}

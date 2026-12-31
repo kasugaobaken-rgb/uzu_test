@@ -34,10 +34,13 @@
  function profile(article){if(article.kind==='portal'&&article.publication)return article.publication;const [slug,theme,subtitle,tagline,accent,mark]=definitions[article.source]||['publication','report',article.section,article.source,'#537a9a','P'];return {slug,theme,subtitle,tagline,masthead:article.source,accent,mark,name:article.source,host:slug+'.example',url:slug+'.example/'+article.id};}
  function available(data,state){return data.articles.filter(a=>Number(a.phase??1)<=Number(state.phase??1)&&(!a.audience||(state.review?(!state.pc||a.audience.includes(state.pc)):(state.unlocked&&state.pc&&a.audience.includes(state.pc)))));}
  const norm=s=>String(s).toLowerCase().replace(/[\s　・、。！？!?「」『』]/g,'');
- function search(articles,query){const tokens=String(query).trim().split(/[\s　]+/).map(norm).filter(Boolean);if(!tokens.length)return articles;return articles.map(a=>{const fields=[[a.title,12],[a.source,10],[profile(a).host,10],[a.keywords.join(' '),8],[a.summary,6],[a.section,3],[a.body.join(' '),2]].map(([s,w])=>[norm(s),w]);return {a,score:tokens.reduce((n,t)=>n+fields.reduce((sum,[s,w])=>sum+(s.includes(t)?w:0),0),0)+(norm(a.title).includes(norm(query))?16:0)};}).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.a);}
+ function search(articles,query){const tokens=String(query).trim().split(/[\s　]+/).map(norm).filter(Boolean);if(!tokens.length)return articles;return articles.map(a=>{const fields=[[a.title,12],[a.source,10],[profile(a).host,10],[a.keywords.join(' '),8],[a.summary,6],[a.also||'',4],[a.section,3],[a.body.join(' '),2]].map(([s,w])=>[norm(s),w]);return {a,score:tokens.reduce((n,t)=>n+fields.reduce((sum,[s,w])=>sum+(s.includes(t)?w:0),0),0)+(norm(a.title).includes(norm(query))?16:0)};}).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.a);}
  function image(a,pixel=true){return (pixel?'pixel-images/':'article-images/')+(a.imageId||a.id)+(pixel?'.png':'.jpg');}
  function toHalf(s){return s.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));}
- function correct(q,raw){const v=toHalf(String(raw).trim()),up=v.toUpperCase(),digits=(v.match(/\d+/)||[null])[0],answers=q.answers.includes('第4相')?[...q.answers,'4','四']:q.answers;return answers.some(a=>/^\d+$/.test(a)?digits===a:up.includes(a.toUpperCase()));}
+ function correct(q,raw){const v=toHalf(String(raw).trim()).replace(/(\d)[,，](?=\d{3})/g,'$1'),up=v.toUpperCase(),digits=(v.match(/\d+/)||[null])[0],answers=q.answers.includes('第4相')?[...q.answers,'4','四']:q.answers;return answers.some(a=>/^\d+$/.test(a)?digits===a:up.includes(a.toUpperCase()));}
  function siteLink(a,state,query=''){const p=new URLSearchParams({id:a.id,mode:state.pixel?'pixel':'real',phase:String(state.phase),from:state.review?'review':'search',q:query});if(state.pc)p.set('pc',state.pc);if(state.review)p.set('review','1');return (a.kind==='portal'?'portal.html?':'site.html?')+p;}
- root.NexusCore={esc,profile,available,search,image,correct,siteLink,definitions};
+ // ふりがな：覚えてほしい言葉だけ、文の中の最初の1回に付ける。
+ const readings=[['義体','ぎたい'],['生体認証','せいたいにんしょう'],['AKASHA','アカシャ']];
+ function ruby(s){return readings.reduce((t,[w,r])=>t.replace(w,'<ruby>'+w+'<rt>'+r+'</rt></ruby>'),esc(s));}
+ root.NexusCore={esc,ruby,profile,available,search,image,correct,siteLink,definitions};
 })(window);

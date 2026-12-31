@@ -16,3 +16,5 @@ body[data-theme=technical],body[data-theme=security]{--page:#dfe6ec;--paper:#fdf
 .site-logo>span:last-child{min-width:0;overflow-wrap:anywhere}.site-logo{min-width:0}.site-emblem{flex-shrink:0}
 body.pixel *{font-family:DotGothic,monospace!important}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+/* 2026-12-27：ひとこと */
+.article-lead .one-label{display:block;font-size:12px;letter-spacing:.08em;opacity:.75;margin-bottom:2px}.article-lead{font-size:18px!important;line-height:1.9}.article-lead rt{font-size:.5em}

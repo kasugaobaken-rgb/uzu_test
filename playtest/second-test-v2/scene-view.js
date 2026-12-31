@@ -10,6 +10,13 @@
  // 第二テストの画面に埋め込まれているときだけ、防犯カメラのマークを出す（記録のある6室。階段にはない）。
  const embedded=window.parent!==window;let cams=[];
  // 防犯カメラの取り付け位置（at：床の位置 x,z）と、写している方向（look：x,z）。画像の写り方に合わせた（2026-11-19）。
+ // 事件資料にある遺体と遺留品の場所（UI改善案・2026-11-19）。bodies：遺体の数、items：遺留品の数。
+ const evidenceMarks=[
+  {id:'press',room:'workshop',at:[-5.6,-6.5],bodies:2,items:1},
+  {id:'grinding',room:'workshop',at:[-5.6,-1.4],bodies:1,items:1},
+  {id:'reception',room:'reception',at:[9.7,-6],bodies:0,items:1},
+  {id:'store2',room:'store2',at:[7.4,4.6],bodies:1,items:1},
+ ];let marks=[];
  const cameraMounts=[
   {room:'workshop',at:[-12.6,8.6],look:[-6,-4]},     // 階段側の隅から、シャッターを左に見て奥の入口へ
   {room:'management',at:[2.5,9],look:[2.5,2.2]},     // サーバーラックの向かいの壁の中央。扉は右手
@@ -28,7 +35,7 @@
  function draw(now=performance.now()){
   scheduled=false;ctx.clearRect(0,0,width,height);
   const project=p=>C.project(p,view,width,height);
-  ctx.lineWidth=.5;ctx.strokeStyle='#39516066';
+  ctx.lineWidth=.5;ctx.strokeStyle='#32586766';
   const gridY=state.level==='2'?C.floorHeight-.3:-.55;
   if(state.structure==='interior'&&!state.focusRoom)for(let n=-20;n<=20;n+=2){for(const line of [[[n,gridY,-15],[n,gridY,15]],[[-20,gridY,n],[20,gridY,n]]]){const p=line.map(project);ctx.beginPath();ctx.moveTo(p[0].x,p[0].y);ctx.lineTo(p[1].x,p[1].y);ctx.stroke();}}
   const faces=(state.structure==='exterior'?exterior.faces:C.scene(state.wallHigh,state.selected,state.level,state.focusRoom)).map(f=>({...f,projected:f.points.map(project)}));
@@ -38,7 +45,7 @@
   floors=[];
   for(const f of faces){if(f.kind==='floor')floors.push(f);}
   if(state.renderMode==='solid'){
-   for(const f of faces){path(f.projected);ctx.globalAlpha=f.alpha??1;ctx.fillStyle=f.emissive?f.color:C.shade(f.color,f.shade);ctx.shadowColor=f.color;ctx.shadowBlur=f.emissive?5:0;ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle=f.kind==='floor'?'#b5dce02e':'#0a192544';ctx.lineWidth=f.kind==='robot'?.35:.7;ctx.stroke();}ctx.globalAlpha=1;
+   for(const f of faces){path(f.projected);ctx.globalAlpha=f.alpha??1;ctx.fillStyle=f.emissive?f.color:C.shade(f.color,f.shade);ctx.shadowColor=f.color;ctx.shadowBlur=f.emissive?5:0;ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle=f.kind==='floor'?'#afd7e62e':'#091e2644';ctx.lineWidth=f.kind==='robot'?.35:.7;ctx.stroke();}ctx.globalAlpha=1;
   }else{
    const progress=reducedMotion?1:C.clamp((now-assembleStarted)/1500,0,1),ease=1-Math.pow(1-progress,3),points=cloud(),scale=C.scale(view,width,height);
    ctx.globalCompositeOperation='lighter';
@@ -55,7 +62,7 @@
     const size=robot?C.clamp(scale*.035,.85,1.5):C.clamp(scale*.055,.75,1.9)*(p.edge?1.13:1);
     if(projected.x<-8||projected.x>width+8||projected.y<-8||projected.y>height+8)continue;
     if(robot){const cell=Math.max(1.15,size),key=Math.round(projected.x/cell)+':'+Math.round(projected.y/cell);if(robotPixels.has(key))continue;robotPixels.add(key);ctx.globalCompositeOperation='source-over';}
-    ctx.fillStyle=robot?(selected?'#ffe2b4':p.edge?'#c7fff3':'#6ed9d5'):p.emissive?p.color:selected?'#ffd6a1':p.edge?'#a7fff1':p.kind==='floor'?'#57b9cf':'#5adbe7';
+    ctx.fillStyle=robot?(selected?'#ffe2b4':p.edge?'#d4f6ff':'#46d2ff'):p.emissive?p.color:selected?'#ffd6a1':p.edge?'#9ee9ff':p.kind==='floor'?'#1fa6e0':'#2fc8ff';
     if(p.edge&&p.seed>.64&&p.kind!=='robot'){ctx.globalAlpha=opacity*.075;ctx.fillRect(projected.x-size*2.5,projected.y-size*2.5,size*5,size*5);}
     ctx.globalAlpha=Math.min(opacity,1);ctx.fillRect(projected.x-size/2,projected.y-size/2,size,size);
    }
@@ -75,9 +82,9 @@
    for(let n=0;n<10&&occupied.some(r=>Math.abs(p.x-r.x)<(bw+r.bw)/2+3&&Math.abs(p.y-r.y)<(bh+r.bh)/2+2);n++)p.y=original.y+(n%2?1:-1)*(Math.floor(n/2)+1)*(bh+4);
    p.x=C.clamp(p.x,bw/2+5,width-bw/2-5);p.y=C.clamp(p.y,bh/2+4,height-bh/2-28);
    occupied.push({...p,bw,bh});if(room)labels.push({...p,room,bw,bh});
-   if(Math.hypot(p.x-original.x,p.y-original.y)>8){ctx.beginPath();ctx.moveTo(original.x,original.y);ctx.lineTo(p.x,p.y);ctx.strokeStyle='#95c7ca80';ctx.lineWidth=.65;ctx.stroke();}
-   ctx.fillStyle=selected?'#ffe0bf':small?'#10232dd9':'#102635ed';ctx.strokeStyle=selected?'#ffd0a2':small?'#a5baaa55':'#87bdc680';ctx.lineWidth=1;
-   ctx.beginPath();ctx.roundRect(p.x-bw/2,p.y-bh/2,bw,bh,small?3:5);ctx.fill();ctx.stroke();ctx.fillStyle=selected?'#332517':small?'#c2d8d1':'#dbeef1';ctx.textAlign='center';ctx.textBaseline='middle';
+   if(Math.hypot(p.x-original.x,p.y-original.y)>8){ctx.beginPath();ctx.moveTo(original.x,original.y);ctx.lineTo(p.x,p.y);ctx.strokeStyle='#8cbfd380';ctx.lineWidth=.65;ctx.stroke();}
+   ctx.fillStyle=selected?'#ffe0bf':small?'#0c2631d9':'#0b2d3aed';ctx.strokeStyle=selected?'#ffd0a2':small?'#9fb7c055':'#7db8d080';ctx.lineWidth=1;
+   ctx.beginPath();ctx.roundRect(p.x-bw/2,p.y-bh/2,bw,bh,small?3:5);ctx.fill();ctx.stroke();ctx.fillStyle=selected?'#332517':small?'#bdd4dd':'#d8ecf4';ctx.textAlign='center';ctx.textBaseline='middle';
    lines.forEach((text,n)=>ctx.fillText(text,p.x,p.y+(n-(lines.length-1)/2)*lineHeight+1));
   }
   if(state.structure==='interior'){
@@ -97,25 +104,54 @@
     const apex=project([cx,base+.06,cz]),left=floorPt(ang-.42,len),right=floorPt(ang+.42,len),head=project([cx,base+2.55,cz]);
     if(head.x<-30||head.x>width+30||head.y<-30||head.y>height+30)continue;
     // 向きの扇形（床）
-    const g=ctx.createLinearGradient(apex.x,apex.y,(left.x+right.x)/2,(left.y+right.y)/2);g.addColorStop(0,'rgba(168,255,223,.30)');g.addColorStop(1,'rgba(168,255,223,0)');
+    const g=ctx.createLinearGradient(apex.x,apex.y,(left.x+right.x)/2,(left.y+right.y)/2);g.addColorStop(0,'rgba(168,230,255,.30)');g.addColorStop(1,'rgba(168,230,255,0)');
     ctx.beginPath();ctx.moveTo(apex.x,apex.y);ctx.lineTo(left.x,left.y);ctx.lineTo(right.x,right.y);ctx.closePath();ctx.fillStyle=g;ctx.fill();
-    ctx.setLineDash([3,4]);ctx.strokeStyle='rgba(168,255,223,.45)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left.x,left.y);ctx.lineTo(apex.x,apex.y);ctx.lineTo(right.x,right.y);ctx.stroke();ctx.setLineDash([]);
+    ctx.setLineDash([3,4]);ctx.strokeStyle='rgba(168,230,255,.45)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left.x,left.y);ctx.lineTo(apex.x,apex.y);ctx.lineTo(right.x,right.y);ctx.stroke();ctx.setLineDash([]);
     // 取り付け位置から床への線
-    ctx.strokeStyle='rgba(168,255,223,.55)';ctx.beginPath();ctx.moveTo(head.x,head.y);ctx.lineTo(apex.x,apex.y);ctx.stroke();
+    ctx.strokeStyle='rgba(168,230,255,.55)';ctx.beginPath();ctx.moveTo(head.x,head.y);ctx.lineTo(apex.x,apex.y);ctx.stroke();
     // カメラ本体（ミントの線・暗い地・録画ランプ）
     const dir=Math.sign((left.x+right.x)/2-apex.x)||1,x=head.x,y=head.y;
     cams.push({x,y,room:r.id});
-    ctx.save();ctx.shadowColor='#a8ffdf';ctx.shadowBlur=10;ctx.fillStyle='#071322ee';ctx.strokeStyle='#a8ffdf';ctx.lineWidth=1.5;
+    ctx.save();ctx.shadowColor='#a8e6ff';ctx.shadowBlur=10;ctx.fillStyle='#061b23ee';ctx.strokeStyle='#a8e6ff';ctx.lineWidth=1.5;
     ctx.beginPath();ctx.rect(x-9,y-6,18,12);ctx.fill();ctx.stroke();
     ctx.beginPath();ctx.moveTo(x+dir*9,y-3);ctx.lineTo(x+dir*14,y-6);ctx.lineTo(x+dir*14,y+6);ctx.lineTo(x+dir*9,y+3);ctx.closePath();ctx.fill();ctx.stroke();
-    ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2.6,0,Math.PI*2);ctx.strokeStyle='#a8ffdf';ctx.stroke();
+    ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2.6,0,Math.PI*2);ctx.strokeStyle='#a8e6ff';ctx.stroke();
     ctx.fillStyle='#ff8a7a';ctx.fillRect(x-dir*6-1.5,y-4,3,3);
-    ctx.font='400 8px Dot, monospace';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle='#a8ffdf';ctx.fillText('CAM',x,y-8);
+    ctx.font='400 8px Dot, monospace';ctx.textAlign='center';ctx.textBaseline='bottom';ctx.fillStyle='#a8e6ff';ctx.fillText('CAM',x,y-8);
+    ctx.restore();
+   }
+  }
+  marks=[];
+  if(state.structure==='interior'&&embedded){
+   for(const m of evidenceMarks){
+    const r=C.rooms.find(r=>r.id===m.room);if(!r)continue;
+    if(state.level!=='all'&&String(r.level)!==state.level)continue;if(state.focusRoom&&r.id!==state.focusRoom)continue;
+    const base=(r.level-1)*C.floorHeight,foot=project([m.at[0],base+.06,m.at[1]]),q=project([m.at[0],base+1.5,m.at[1]]);
+    if(q.x<-30||q.x>width+30||q.y<-30||q.y>height+30)continue;
+    marks.push({x:q.x,y:q.y,id:m.id});
+    ctx.save();
+    // 床の輪と支柱
+    ctx.strokeStyle='rgba(255,138,122,.55)';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(foot.x,foot.y,11,5,0,0,Math.PI*2);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(foot.x,foot.y);ctx.lineTo(q.x,q.y);ctx.stroke();
+    let x=q.x-(m.bodies&&m.items?12:0);
+    if(m.bodies){
+     ctx.shadowColor='#ff8a7a';ctx.shadowBlur=10;ctx.fillStyle='#061b23ee';ctx.strokeStyle='#ff8a7a';ctx.lineWidth=1.5;
+     ctx.beginPath();ctx.arc(x,q.y,11,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.shadowBlur=0;
+     ctx.fillStyle='#ff8a7a';ctx.beginPath();ctx.arc(x,q.y-4,2.6,0,Math.PI*2);ctx.fill();ctx.fillRect(x-3.5,q.y-.5,7,6);
+     ctx.font='400 9px Dot, monospace';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='#ffd2c9';
+     if(m.bodies>1)ctx.fillText('×'+m.bodies,x+8,q.y+9);
+     x+=24;
+    }
+    if(m.items){
+     ctx.shadowColor='#f4d7a0';ctx.shadowBlur=8;ctx.fillStyle='#061b23ee';ctx.strokeStyle='#f4d7a0';ctx.lineWidth=1.5;
+     ctx.beginPath();ctx.moveTo(x,q.y-9);ctx.lineTo(x+9,q.y);ctx.lineTo(x,q.y+9);ctx.lineTo(x-9,q.y);ctx.closePath();ctx.fill();ctx.stroke();ctx.shadowBlur=0;
+     ctx.fillStyle='#f4d7a0';ctx.fillRect(x-2,q.y-2,4,4);
+    }
     ctx.restore();
    }
   }
   if(window.SecondTestBoard)window.SecondTestBoard.draw({ctx,C,view,width,height,state});
-  ctx.font='9px Dot, monospace';ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillStyle='#8fa9b8';ctx.fillText((state.renderMode==='particles'?`POINTS ${cloud().length.toLocaleString()}`:'MODEL 01')+'   /   参考図ベース・寸法は仮設定',12,height-10);
+  ctx.font='9px Dot, monospace';ctx.textAlign='left';ctx.textBaseline='bottom';ctx.fillStyle='#87b0c0';ctx.fillText((state.renderMode==='particles'?`POINTS ${cloud().length.toLocaleString()}`:'MODEL 01')+'   /   参考図ベース・寸法は仮設定',12,height-10);
  }
  function resize(){const rect=canvas.getBoundingClientRect();width=rect.width;height=rect.height;const dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);schedule();}
  function sync(){
@@ -194,6 +230,8 @@
  function pick(p){
   if(window.SecondTestBoard?.pick(p))return;
   if(state.structure==='exterior')return;
+  const mark=marks.find(m=>Math.hypot(m.x-p.x,m.y-p.y)<22);
+  if(mark){window.parent.postMessage({type:'second-test-scene-mark',id:mark.id},location.origin);return;}
   const cam=cams.find(c=>Math.hypot(c.x-p.x,c.y-p.y)<20);
   if(cam){window.parent.postMessage({type:'second-test-scene-camera',room:cam.room},location.origin);return;}
   if(state.labels){const hit=[...labels].reverse().find(l=>Math.abs(l.x-p.x)<l.bw/2&&Math.abs(l.y-p.y)<l.bh/2);if(hit){selectRoom(hit.room);return;}}

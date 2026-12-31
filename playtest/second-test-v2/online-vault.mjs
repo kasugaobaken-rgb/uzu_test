@@ -16,6 +16,6 @@ export async function decryptCatalog(vault, secret) {
  try { plaintext = await crypto.subtle.decrypt({name: 'AES-GCM', iv: bytes(vault.iv), additionalData: encode.encode('UZU-V5-CATALOG')}, key, bytes(vault.ciphertext)); }
  catch { throw Error('担当者専用URLの鍵が、この公開版と一致しません。最新版の専用URLを使ってください。'); }
  const c = JSON.parse(decode.decode(plaintext));
- if (c.pairs?.length !== 32 || !c.evidence?.length || !c.source?.sha256 || !c.backgrounds || !c.arrivals || !c.art) throw Error('記憶データの形式を確認してください。');
+ if (c.pairs?.length !== 32 || !c.evidence?.length || !c.source?.sha256 || !c.backgrounds || !c.arrivals || !c.art || !c.gists || !c.twist || c.suspicions?.length !== 5 || c.fixedDeal?.length !== 5) throw Error('記憶データの形式を確認してください。');
  return c;
 }

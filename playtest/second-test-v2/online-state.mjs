@@ -7,15 +7,16 @@ const plain = v => JSON.parse(JSON.stringify(v));
 export function normalizeRoom(raw) {
  const r = structuredClone(raw);
  for (const k of ['offers', 'announcements', 'returnLog', 'photos', 'timeline']) r[k] = list(r[k]);
- r.started ??= null; r.deadline ??= null; r.revealStep ??= 0; r.timeUp ??= false;
+ r.started ??= null; r.deadline ??= null; r.revealStep ??= 0; r.timeUp ??= false; r.twist ??= null;
  for (const ph of r.photos) { ph.image ??= null; ph.caption ??= ''; }
  r.players = list(r.players).sort((a, b) => a.seat - b.seat);
  for (const p of r.players) { for (const k of ['hand', 'protected', 'restored', 'self', 'shared', 'viewed', 'notices']) p[k] = list(p[k]); p.vote ??= null; }
  return r;
 }
+const byNo = x => Array.isArray(x) ? Object.fromEntries(x.map((f, i) => [String(i), f]).filter(([, f]) => f != null)) : x || {};
 export function normalizeCatalog(c) {
  const reveal = c.reveal ? {...c.reveal, steps: list(c.reveal.steps).map(s => ({...s, lines: list(s.lines), points: s.points ? list(s.points).map(p => ({...p, refs: list(p.refs)})) : undefined}))} : c.reveal;
- return {...c, pairs: list(c.pairs), evidence: list(c.evidence), art: c.art || {}, fragments: Array.isArray(c.fragments) ? Object.fromEntries(c.fragments.map((f, i) => [String(i), f]).filter(([, f]) => f)) : c.fragments || {}, reveal};
+ return {...c, pairs: list(c.pairs), evidence: list(c.evidence), art: c.art || {}, fragments: byNo(c.fragments), gists: byNo(c.gists), backgrounds: Object.fromEntries(Object.entries(byNo(c.backgrounds)).map(([k, v]) => [k, list(v)])), arrivals: byNo(c.arrivals), suspicions: list(c.suspicions), fixedDeal: list(c.fixedDeal).map(list), reveal};
 }
 
 // 記憶画像の鍵は、見てよい画像の分だけ渡す（ローカル版 art.mjs と同じ判定）。
@@ -41,8 +42,8 @@ export function populateViews(data, now = Date.now()) {
  data.private.state = plain(room); return data;
 }
 
-// 40分（play）は「時間です」のお知らせを1回出すだけ（投票へは進行担当が移す）。投票（vote）の5分は自動で締め切る。
-const due = (data, now) => { const s = data?.private?.state; return Boolean(s && s.deadline && now >= s.deadline && (s.phase === 'vote' || (s.phase === 'play' && !s.timeUp))); };
+// 交換（play）と推理（discuss）は「時間です」のお知らせを1回出すだけ（次へは進行担当が移す）。投票（vote）の5分は自動で締め切る。記録の乱れ（twist）は終わったら印を付ける。
+const due = (data, now) => { const s = data?.private?.state; return Boolean(s && ((s.deadline && now >= s.deadline && (s.phase === 'vote' || (['play', 'discuss'].includes(s.phase) && !s.timeUp))) || (s.twist && !s.twist.done && now >= s.twist.endAt))); };
 export function hasWork(data, now = Date.now()) {
  return due(data, now) || Object.values(data?.mailboxes || {}).some(b => b.uid && (!data.members?.[b.uid] || b.view?._readyUid !== b.uid) || Object.keys(b.requests || {}).length);
 }
