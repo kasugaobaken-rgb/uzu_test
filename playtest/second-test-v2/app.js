@@ -223,7 +223,7 @@ function shareControls(u){return `<form data-form="share" data-key="${esc(u.key)
 function afterExchange(me){
  if(!afterPlay())return '';
  const views=me.hand.filter(c=>c.kind==='effect');
- const vote=S.phase==='discuss'?'<p class="now-main">犯人を推理する</p><p class="now-sub">下のハンドアウトが完成しました。「事件資料」「現場」と合わせて、全員で話し合ってください。だれが、どこで死んだのかが分かると、残った一人が見えてきます。</p>':S.phase==='vote'?renderVote():(!S.reveal?'<p class="now-main">結果発表を待つ</p><p class="now-sub">投票を締め切りました。まもなくこの画面で結果が発表されます。</p>':'');
+ const vote=S.phase==='discuss'?'<p class="now-main">犯人を推理する</p><p class="now-sub">下のハンドアウトが完成しました。「事件資料」「現場」と合わせて、全員で話し合ってください。</p>':S.phase==='vote'?renderVote():(!S.reveal?'<p class="now-main">結果発表を待つ</p><p class="now-sub">投票を締め切りました。まもなくこの画面で結果が発表されます。</p>':'');
  const view=views.length?`<div class="view-panel"><h3>記憶の閲覧<small>ほかの人の記憶を読める・残り${views.length}枚</small></h3>${effectForm(views[0])}</div>`:'<p class="now-sub">記憶の閲覧カードは使い切りました。読んだ記憶は下に残っています。</p>';
  return `<section class="now-bar vote"><div class="now-label">いまやること</div>${vote}${view}</section>${noteBox(me)}`;
 }
@@ -288,7 +288,7 @@ function openCameraRoom(room){
  if($('cardDialog').open)$('cardDialog').close();
  $('cardDialog').showModal();
 }
-function hintPanel(){return `<aside class="panel hint-panel" aria-label="推理の考え方"><div class="eyebrow">HINT / 推理の考え方</div><p><b>犯人は、仲間を閉じ込めて生き残った一人。</b></p><p>事件資料の遺体は四人分。<b>だれが、どこで死んだのか</b>を記憶から突き止めると、残った一人が見えてきます。</p></aside>`;}
+function hintPanel(){return `<aside class="panel hint-panel" aria-label="推理の考え方"><div class="eyebrow">HINT / 推理の考え方</div><p><b>犯人は、仲間を閉じ込めて生き残った一人。</b></p></aside>`;}
 function renderCase(){return heading('SHARED CASE FILES','事件資料','全員共通の資料です。ゲーム中いつでも読めます。')+hintPanel()+`<div class="grid case-grid">${S.evidence.map((e,i)=>`<article class="panel"><div class="eyebrow">CASE FILE ${String(i+1).padStart(2,'0')}</div><h2>${esc(e.title)}</h2>${caseArtHtml(e.id)}<p>${esc(e.text)}</p></article>`).join('')}</div>`;}
 function renderPhotos(){const extra=S.photos.filter(p=>p.ready);return heading('SECURITY CAMERA / SHARED RECORDS','防犯カメラ','現場に残った23枚の画像。全員が最初から見られます。')+renderCameraRecords(cameraFilter)+(extra.length?`<h2>追加の共有画像</h2><div class="grid">${extra.map(p=>`<article class="panel photo"><a href="${esc(photoUrl(p))}" target="_blank" rel="noopener"><img src="${esc(photoUrl(p))}" alt="${esc(p.title)}" loading="lazy"></a><div class="caption"><h2>${esc(p.title)}</h2><p>${esc(p.caption)}</p></div></article>`).join('')}</div>`:'');}
 function openCamera(id){const r=cameraRecords.find(r=>r.id===id);if(!r)return;$('cameraTitle').textContent=`${r.room} / 抽出画像 ${r.id}`;const img=$('cameraImage');img.src=r.src;img.alt=`${r.room}の防犯カメラ抽出画像 ${r.id}`;$('cameraOriginal').href=r.src;$('cameraImageFrame').classList.remove('zoomed');$('cameraZoom').textContent='原寸で見る';$('cameraZoom').setAttribute('aria-pressed','false');$('cameraDialog').showModal();}

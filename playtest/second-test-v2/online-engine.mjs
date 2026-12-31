@@ -1,6 +1,6 @@
 // 自動生成（build-v5.mjs）。元は demo/second-test-v2-ui/engine.mjs。物語データは進行担当が復号して渡す。
 export function makeEngine(catalog){
-const {pairs, source} = catalog; const publicEvidence = catalog.evidence; const {reveal, twist, suspicions, fixedDeal} = catalog; const fragments = catalog.fragments || {}, gists = catalog.gists || {}, evidenceGists = catalog.evidenceGists || {}, evidenceEdits = catalog.evidenceEdits || {};
+const {pairs, source} = catalog; const publicEvidence = catalog.evidence; const {reveal, twist, suspicions, fixedDeal} = catalog; const fragments = catalog.fragments || {}, gists = catalog.gists || {}, evidenceGists = catalog.evidenceGists || {}, evidenceEdits = catalog.evidenceEdits || {}, pairEdits = catalog.pairEdits || {};
 const randomBytes = n => { const b = crypto.getRandomValues(new Uint8Array(n)); return {toString: f => f === 'hex' ? [...b].map(v => v.toString(16).padStart(2, '0')).join('') : btoa(String.fromCharCode(...b)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}; };
 function randomInt(max) { const limit = Math.floor(4294967296 / max) * max; let n; do { n = crypto.getRandomValues(new Uint32Array(1))[0]; } while (n >= limit); return n % max; }
 const Buffer = {from() { throw new GameError('オンライン版では写真の登録はできません。'); }};
@@ -22,7 +22,8 @@ const EFFECTS = {
  view: {name: '記憶の閲覧', count: 5 * VIEW_PER_PLAYER, text: '交換の時間が終わったあとに使える。番号を1つ選ぶと、その記憶の全文を読める。読めるのは使った人だけ。'},
 };
 
-const units = pairs.map(p => ({key: p.no, owner: p.owner, title: p.title, place: p.place, text: p.a + p.b, a: p.a, b: p.b}));
+const editPair = p => { const out = {...p}; for (const [k, [a, b]] of Object.entries(pairEdits[p.no] || {})) { if (!out[k].includes(a)) throw new Error('記憶の文が変わっています：#' + p.no); out[k] = out[k].replace(a, b); } return out; };
+const units = pairs.map(editPair).map(p => ({key: p.no, owner: p.owner, title: p.title, place: p.place, text: p.a + p.b, a: p.a, b: p.b}));
 const cards = new Map();
 for (const u of units) {
  cards.set(u.key + '-A', {id: u.key + '-A', kind: 'a', key: u.key, owner: u.owner, title: u.title, place: u.place, text: u.a});
