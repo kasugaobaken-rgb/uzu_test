@@ -51,6 +51,7 @@ function render(force=false){
  $('identity').textContent=S.host?'進行担当':`PC${S.me.seat}`;
  document.body.classList.toggle('in-game',!S.host);
  if(S.host){renderHost();renderedRev=S.rev;updateClock();return;}
+ if(lastPhase==='play'&&S.phase==='discuss'&&$('cardDialog').open)$('cardDialog').close();
  if(lastPhase&&lastPhase!==S.phase&&['discuss','vote'].includes(S.phase)){tab='restored';window.scrollTo({top:0,behavior:'instant'});}
  if(lastRevealStep!==null&&(S.reveal?.step||0)!==lastRevealStep&&tab!=='restored'){tab='restored';window.scrollTo({top:0,behavior:'instant'});}
  if(lastPhase==='lobby'&&S.phase==='play'){tab='hand';window.scrollTo({top:0,behavior:'instant'});dealFx();}
